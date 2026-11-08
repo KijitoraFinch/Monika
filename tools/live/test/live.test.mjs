@@ -8,6 +8,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { projectGraph, changes, validatePresentation } from '../model.mjs';
 import { createLive } from '../server.mjs';
+import { readPreview } from '../preview.mjs';
 const exec = promisify(execFile);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const monika = process.env.MONIKA_BIN || path.join(root, 'target/debug/monika');
@@ -131,6 +132,31 @@ test('Live server follows real Monika, errors, presentation, SSE, and restart', 
     await exec(monika, ['--root', project, 'capture', '--link', 'proof', '--endpoint', 'target']);
     session = await waitFor((s) => s.frames.at(-1)?.resource.edges[0]?.captured);
     assert.deepEqual(session.frames.at(-1).changes.changed, ['proof']);
+    const previewUrl =
+      app.url + `/api/preview?frame=${session.frames.at(-1).id}&id=proof&end=target`;
+    const initialPreview = await fetch(previewUrl).then((r) => r.json());
+    assert.deepEqual(initialPreview.segments, [{ text: 'The answer.\n', startLine: 1 }]);
+    await writeFile(path.join(project, 'answer.txt'), 'Changed answer.\n');
+    assert.equal(
+      (await fetch(previewUrl).then((r) => r.json())).segments[0].text,
+      'Changed answer.\n',
+    );
+    const capturedPreview = await fetch(previewUrl + '&mode=captured').then((r) => r.json());
+    assert.equal(capturedPreview.segments[0].text, 'The answer.\n');
+    assert.equal(capturedPreview.mode, 'captured');
+    assert.ok(capturedPreview.capturedAt);
+    assert.ok(Number.isFinite(Date.parse(capturedPreview.capturedAt)));
+    assert.equal(capturedPreview.segments[0].startLine, null);
+    assert.equal((await fetch(previewUrl + '&mode=invalid')).status, 400);
+    assert.equal((await fetch(previewUrl.replace('id=proof', 'id=unknown'))).status, 404);
+    assert.equal(
+      (await fetch(previewUrl.replace('end=target', 'end=source') + '&mode=captured')).status,
+      400,
+    );
+    await rm(path.join(project, 'answer.txt'));
+    assert.equal((await fetch(previewUrl)).status, 422);
+    assert.equal((await fetch(previewUrl + '&mode=captured')).status, 200);
+    await writeFile(path.join(project, 'answer.txt'), 'The answer.\n');
     const source = await readFile(sidecarPath, 'utf8');
     await exec(process.execPath, [
       path.join(root, 'tools/live/present.mjs'),
@@ -176,6 +202,30 @@ test('Live server follows real Monika, errors, presentation, SSE, and restart', 
     assert.equal(session.state.status, 'live');
   } finally {
     if (app) await app.close();
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
+test('Preview uses selected UTF-8 ranges and original line numbers', async () => {
+  const project = await mkdtemp(path.join(os.tmpdir(), 'monika-preview-test-'));
+  try {
+    await exec(monika, ['--root', project, 'init']);
+    await writeFile(path.join(project, 'text.txt'), '前置き\r\n参照\r\n中間\r\n参照\r\n末尾');
+    const preview = await readPreview({
+      monika,
+      project,
+      mode: 'current',
+      endpoint: {
+        extension: 'text',
+        resource: 'text.txt',
+        query: { text: '参照', occurrence: 'all' },
+      },
+    });
+    assert.deepEqual(preview.segments, [
+      { text: '参照', startLine: 2 },
+      { text: '参照', startLine: 4 },
+    ]);
+  } finally {
     await rm(project, { recursive: true, force: true });
   }
 });

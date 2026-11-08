@@ -6,6 +6,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { parseArgs } from 'node:util';
 import { canonical, digest, changes, projectGraph, validatePresentation } from './model.mjs';
+import { readPreview } from './preview.mjs';
 
 const exec = promisify(execFile);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -40,6 +41,7 @@ export async function createLive({
   let signature = null;
   let state = { status: 'waiting', message: '' };
   const clients = new Set();
+  const previewControllers = new Set();
   let stopped = false;
   let timer;
   function broadcast(event, data) {
@@ -148,6 +150,7 @@ export async function createLive({
   const assets = new Map([
     ['/', ['index.html', 'text/html; charset=utf-8']],
     ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+    ['/preview.js', ['preview.js', 'text/javascript; charset=utf-8']],
     ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ]);
   const server = http.createServer(async (request, response) => {
@@ -179,6 +182,43 @@ export async function createLive({
         const frame = frames.find((f) => f.id === Number(url.searchParams.get('frame')));
         const link = frame?.links.find((l) => l.id === url.searchParams.get('id'));
         json(link ? 200 : 404, link || { error: 'Link is no longer in the retained history' });
+      } else if (url.pathname === '/api/preview') {
+        const frame = frames.find((f) => f.id === Number(url.searchParams.get('frame')));
+        const link = frame?.links.find((l) => l.id === url.searchParams.get('id'));
+        const end = url.searchParams.get('end');
+        const mode = url.searchParams.get('mode') || 'current';
+        if (!['source', 'target'].includes(end) || !['current', 'captured'].includes(mode)) {
+          json(400, { error: 'Invalid endpoint or mode' });
+          return;
+        }
+        if (!link) {
+          json(404, { error: 'Link is no longer in the retained history' });
+          return;
+        }
+        if (mode === 'captured' && !link[end].capture) {
+          json(400, { error: 'この端点には Capture がありません' });
+          return;
+        }
+        const abort = new AbortController();
+        previewControllers.add(abort);
+        abort.signal.addEventListener('abort', () => response.destroy(), { once: true });
+        response.on('close', () => {
+          if (!response.writableEnded) abort.abort();
+        });
+        try {
+          const preview = await readPreview({
+            monika,
+            project,
+            endpoint: link[end],
+            mode,
+            signal: abort.signal,
+          });
+          if (!abort.signal.aborted) json(200, preview);
+        } catch (error) {
+          if (!abort.signal.aborted) json(422, { error: error.message });
+        } finally {
+          previewControllers.delete(abort);
+        }
       } else if (url.pathname === '/events') {
         response.writeHead(200, { 'Content-Type': 'text/event-stream', Connection: 'keep-alive' });
         response.write(`event: state\ndata: ${JSON.stringify(state)}\n\n`);
@@ -211,6 +251,7 @@ export async function createLive({
   async function close() {
     stopped = true;
     clearTimeout(timer);
+    for (const controller of previewControllers) controller.abort();
     for (const response of clients) response.end();
     await new Promise((resolve) => server.close(resolve));
   }

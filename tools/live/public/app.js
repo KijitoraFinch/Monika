@@ -1,3 +1,4 @@
+import { createPreview } from '/preview.js';
 const $ = (id) => document.getElementById(id);
 const icons = {
   fullscreen: 'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5',
@@ -16,12 +17,12 @@ function icon(el, name) {
 }
 for (const el of document.querySelectorAll('[data-icon]')) icon(el, el.dataset.icon);
 const colors = {
-  doc: '#7b6bc4',
-  code: '#377e85',
-  test: '#c28b38',
-  data: '#bf725c',
-  idea: '#718e46',
-  resource: '#7b8d84',
+  doc: '#737373',
+  code: '#737373',
+  test: '#737373',
+  data: '#737373',
+  idea: '#737373',
+  resource: '#737373',
 };
 const svg = (tag, attrs = {}, text) => {
   const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -62,6 +63,7 @@ let frames = [],
 let projectName = '',
   connectionState = { status: 'waiting', message: '' },
   connected = false;
+let hovered = null;
 let selected = null,
   follow = true,
   filter = '',
@@ -84,6 +86,14 @@ let dragging = null,
 const current = () => frames.find((f) => f.id === currentId);
 const graphEl = $('graph');
 const bounds = () => graphEl.getBoundingClientRect();
+const preview = createPreview({
+  describeSelector: selectorText,
+  onHighlight(value) {
+    hovered = value;
+    if (value) alpha = 0;
+    styleGraph();
+  },
+});
 function setConnection() {
   const value = connected ? connectionState.status : 'offline';
   const names = {
@@ -345,20 +355,21 @@ function graph(data, reset = false) {
   wake();
 }
 function styleGraph() {
+  const active = hovered || selected;
   const p = current()?.presentation || {};
   const focus = new Set(p.focus || []),
     connectedNodes = new Set(),
     connectedEdges = new Set();
   for (const e of edges)
     if (
-      (selected?.type === 'edge' && e.id === selected.id) ||
-      (selected?.type === 'node' && (e.source === selected.id || e.target === selected.id))
+      (active?.type === 'edge' && e.id === active.id) ||
+      (active?.type === 'node' && (e.source === active.id || e.target === active.id))
     ) {
       connectedEdges.add(e.id);
       connectedNodes.add(e.source);
       connectedNodes.add(e.target);
     }
-  if (selected?.type === 'node') connectedNodes.add(selected.id);
+  if (active?.type === 'node') connectedNodes.add(active.id);
   const matchNodes = new Set(
     nodes
       .filter((n) => [n.label, n.resource, n.detail].join(' ').toLowerCase().includes(filter))
@@ -386,7 +397,7 @@ function styleGraph() {
       .get(n.id)
       .setAttribute(
         'class',
-        `graph-node ${selected?.id === n.id ? 'selected' : ''} ${focused ? 'focused' : ''} ${isFresh ? 'fresh' : ''} ${(selected && !connectedNodes.has(n.id)) || (filter && !matchNodes.has(n.id)) ? 'dim' : ''}`,
+        `graph-node ${active?.id === n.id ? 'selected' : ''} ${focused ? 'focused' : ''} ${isFresh ? 'fresh' : ''} ${(active && !connectedNodes.has(n.id)) || (filter && !matchNodes.has(n.id)) ? 'dim' : ''}`,
       );
   }
   for (const e of edges)
@@ -394,11 +405,18 @@ function styleGraph() {
       .get(e.id)
       .setAttribute(
         'class',
-        `graph-edge ${selected?.id === e.id ? 'selected' : ''} ${focus.has(e.id) ? 'focused' : ''} ${fresh.has(e.id) ? 'fresh' : ''} ${(selected && !connectedEdges.has(e.id)) || (filter && !matchEdges.has(e.id)) ? 'dim' : ''}`,
+        `graph-edge ${active?.id === e.id ? 'selected' : ''} ${focus.has(e.id) ? 'focused' : ''} ${fresh.has(e.id) ? 'fresh' : ''} ${(active && !connectedEdges.has(e.id)) || (filter && !matchEdges.has(e.id)) ? 'dim' : ''}`,
       );
 }
 function selectorText(s) {
   const q = s.query;
+  if (q?.symbol)
+    return [
+      q.kind,
+      [...(Array.isArray(q.scope) ? q.scope : q.scope ? [q.scope] : []), q.symbol].join('::'),
+    ]
+      .filter(Boolean)
+      .join(' ');
   if (typeof q === 'string') return q;
   if (!q) return '全体';
   for (const key of ['symbol', 'section', 'pointer', 'css', 'text', 'lines'])
@@ -406,13 +424,28 @@ function selectorText(s) {
       return `${key}: ${Array.isArray(q[key]) ? q[key].join(' / ') : q[key]}`;
   return JSON.stringify(q);
 }
-function endpointCard(selector) {
+function endpointCard(selector, edge, end) {
   const el = element('div', 'endpoint');
   el.append(
     element('small', '', selector.extension),
     element('div', '', selector.resource || selectorText(selector)),
   );
   if (selector.resource) el.append(element('div', 'selector-label', selectorText(selector)));
+  const button = element('button', 'preview-open', '内容');
+  button.onclick = () =>
+    preview.show(
+      {
+        key: `${currentId}:${edge.id}:${end}`,
+        frame: currentId,
+        title: selector.resource || selector.extension,
+        entries: [{ id: edge.id, end, selector, label: selectorText(selector) }],
+        paired: false,
+        highlight: { type: 'edge', id: edge.id },
+      },
+      button,
+      true,
+    );
+  el.append(button);
   return el;
 }
 function inspect() {
@@ -432,9 +465,9 @@ function inspect() {
     container.append(element('h3', '', edge.label));
     if (edge.summary) container.append(element('p', '', edge.summary));
     container.append(
-      endpointCard(edge.sourceSelector),
+      endpointCard(edge.sourceSelector, edge, 'source'),
       element('div', 'endpoint-arrow', '↓'),
-      endpointCard(edge.targetSelector),
+      endpointCard(edge.targetSelector, edge, 'target'),
     );
     if (edge.captured) container.append(element('span', 'capture-badge', '● Capture'));
     const details = element('details', 'raw-details'),
@@ -474,9 +507,12 @@ function inspect() {
   }
 }
 function select(type, id) {
+  preview.hide(true);
   selected = { type, id };
   styleGraph();
   inspect();
+  const target = (type === 'node' ? nodeElements : edgeElements).get(id);
+  if (target) preview.show(previewContext(type, id), target, true);
 }
 function eventTitle(frame) {
   if (frame.narration) return frame.presentation.headline;
@@ -558,6 +594,7 @@ function renderTransport() {
   }
 }
 function showFrame(id, reset = false) {
+  preview.hide(true);
   currentId = id;
   const frame = current();
   if (!frame) {
@@ -566,7 +603,6 @@ function showFrame(id, reset = false) {
   }
   const p = frame.presentation;
   $('project-name').textContent = p.title || projectName;
-  $('rehearsal').hidden = p.mode !== 'rehearsal';
 
   document.querySelector('.narrator').hidden = !(p.headline || p.summary);
   $('headline').textContent = p.headline || '';
@@ -705,6 +741,65 @@ window.addEventListener('keydown', (event) => {
     styleGraph();
   }
 });
+function previewContext(type, id) {
+  const entry = (edge, end) => ({
+    id: edge.id,
+    end,
+    selector: edge[end + 'Selector'],
+    label: selectorText(edge[end + 'Selector']),
+  });
+  if (type === 'edge') {
+    const edge = edges.find((e) => e.id === id);
+    return {
+      key: `${currentId}:edge:${id}`,
+      frame: currentId,
+      title: edge.label,
+      summary: edge.summary,
+      paired: true,
+      entries: [entry(edge, 'source'), entry(edge, 'target')],
+      highlight: { type, id },
+    };
+  }
+  const node = nodes.find((n) => n.id === id),
+    entries = [],
+    seen = new Set();
+  for (const end of ['target', 'source'])
+    for (const edge of edges.filter((e) => e[end] === id)) {
+      const item = entry(edge, end),
+        key = JSON.stringify(item.selector);
+      if (!seen.has(key)) {
+        seen.add(key);
+        entries.push(item);
+      }
+    }
+  return {
+    key: `${currentId}:node:${id}`,
+    frame: currentId,
+    title: node.resource || node.label,
+    entries,
+    paired: false,
+    highlight: { type, id },
+  };
+}
+let hoverTimer;
+graphEl.addEventListener('pointerover', (event) => {
+  const target = event.target.closest('[data-node],[data-edge]');
+  if (!target || dragging || target.contains(event.relatedTarget)) return;
+  clearTimeout(hoverTimer);
+  preview.keep();
+  hoverTimer = setTimeout(() => {
+    if (dragging || !target.isConnected) return;
+    const type = target.dataset.node ? 'node' : 'edge',
+      id = target.dataset.node || target.dataset.edge;
+    preview.show(previewContext(type, id), target);
+  }, 180);
+});
+graphEl.addEventListener('pointerout', (event) => {
+  const target = event.target.closest('[data-node],[data-edge]');
+  if (target?.contains(event.relatedTarget)) return;
+  clearTimeout(hoverTimer);
+  preview.scheduleHide();
+});
 graphEl.addEventListener('click', (event) => {
   if (suppressClick) {
     suppressClick = false;
@@ -741,6 +836,7 @@ graphEl.addEventListener(
 );
 graphEl.addEventListener('pointerdown', (event) => {
   if (event.button !== 0) return;
+  preview.hide(true);
   const target = event.target.closest('[data-node]');
   dragging = {
     x: event.clientX,
