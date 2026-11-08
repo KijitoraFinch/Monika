@@ -10,6 +10,8 @@ node tools/live/server.mjs /path/to/project
 
 Resource／RegionSelector の切り替え、ノードや Link の選択、ドラッグ、ズーム、検索、時間軸の移動ができます。`LIVE` で現在へ戻ります。履歴の再生は一時停止ボタンから。`0` は全体表示、`/` は検索、`F` は全画面です。
 
+実況欄は Agent がコメントを送ったときだけ表示します。
+
 新規・更新された Link が短く動き、Capture を持つ端点には小さな印が付きます。表示だけでは解決・検査を実行しません。Agent の説明は Agent の説明として表示します。
 
 ## Agent から実況する
@@ -20,7 +22,7 @@ Resource／RegionSelector の切り替え、ノードや Link の選択、ドラ
 
 ```sh
 node tools/live/present.mjs /path/to/project \
-  --headline '競合の原因が見えた' \
+  --headline '範囲読み取りの競合検査を追加' \
   --summary '範囲読み取りにも競合検査が必要。設計判断を実装とテストへ結び付けた。' \
   --focus range-conflict --focus phantom-test
 ```
@@ -31,7 +33,7 @@ Link ID ごとの表示名・要約は JSON で追加できます。既存の表
 node tools/live/present.mjs /path/to/project --json <<'JSON'
 {
   "title": "Serializable MVCC",
-  "headline": "読み取りの範囲も、守る。",
+  "headline": "範囲読み取りの競合検査を追加",
   "summary": "点の読み取りと範囲の読み取りを、同じ競合検査へつないだ。",
   "focus": ["range-conflict"],
   "links": {

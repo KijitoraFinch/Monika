@@ -84,8 +84,7 @@ const link = (id, source, target, relation, reason) => ({
 });
 const batches = [
   {
-    headline: '宣言と実装が、つながる。',
-    summary: 'Link の正本は Sidecar。保存形式と名前の展開を結び、設計の根拠を辿れるようにする。',
+    name: 'Link / Sidecar',
     links: [
       link(
         'link-model',
@@ -111,8 +110,7 @@ const batches = [
     ],
   },
   {
-    headline: 'パスが変わっても、関係は残る。',
-    summary: 'Resource はプロジェクト相対。正規化の実装と CLI の試験を同じ判断に結び付ける。',
+    name: 'Resource',
     links: [
       link(
         'resource-workspace',
@@ -138,8 +136,7 @@ const batches = [
     ],
   },
   {
-    headline: '同じ入力から、同じ判断へ。',
-    summary: 'Observation は一回の観測を固定する。保存形式・観測の処理・試験がひとつの束になる。',
+    name: 'Observation',
     links: [
       link(
         'observation-model',
@@ -172,8 +169,7 @@ const batches = [
     ],
   },
   {
-    headline: '確認した瞬間を、残す。',
-    summary: 'Capture と Sidecar を結ぶ。引用した内容を固定し、保持の根拠も Link として保存する。',
+    name: 'Capture',
     links: [
       link(
         'capture-model',
@@ -206,9 +202,7 @@ const batches = [
     ],
   },
   {
-    headline: '拡張しても、ひとつのグラフ。',
-    summary:
-      'コードの構文・文書の節・構造化データを同じ Link で扱う。実装と根拠を横断して眺められる。',
+    name: 'Extension',
     links: [
       link(
         'extension-code',
@@ -251,10 +245,8 @@ for (const [index, batch] of batches.entries()) {
   await writeFile(sidecar + '.tmp', JSON.stringify({ version: 1, links }, null, 2));
   await rename(sidecar + '.tmp', sidecar);
   const presentation = {
-    title: '設計から、実装へ。',
+    title: 'Monika',
     mode: 'rehearsal',
-    headline: batch.headline,
-    summary: batch.summary,
     focus: batch.links.slice(0, 2).map((l) => l.id),
     sequence: index + 1,
     links: Object.fromEntries(
@@ -264,7 +256,7 @@ for (const [index, batch] of batches.entries()) {
   const target = path.join(displayDir, 'presentation.json');
   await writeFile(target + '.tmp', JSON.stringify(presentation, null, 2));
   await rename(target + '.tmp', target);
-  console.log(`${index + 1}/${batches.length} ${batch.headline}`);
+  console.log(`${index + 1}/${batches.length} ${batch.name}`);
 }
 await exec(values.monika, ['--root', project, 'links']);
 await exec(values.monika, [

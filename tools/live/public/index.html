@@ -53,8 +53,6 @@
           </div>
         </div>
         <div class="stage-heading">
-          <span class="eyebrow">KNOWLEDGE IN MOTION</span>
-          <h1 id="scene-title">つながる、思考。</h1>
           <div class="numbers">
             <span><b id="node-count">0</b> <span id="node-unit">Nodes</span></span
             ><span><b id="link-count">0</b> Links</span
@@ -82,13 +80,7 @@
           </g>
         </svg>
         <div id="empty" class="empty">
-          <svg viewBox="0 0 160 90" aria-hidden="true">
-            <path d="M35 45H125" />
-            <circle cx="35" cy="45" r="13" />
-            <circle cx="125" cy="45" r="13" />
-            <circle class="traveller" cx="80" cy="45" r="4" />
-          </svg>
-          <h2>最初の Link を待っています</h2>
+          <h2>Link なし</h2>
           <span id="empty-detail"></span>
         </div>
         <div class="stage-bottom">
@@ -133,13 +125,13 @@
         </div>
       </section>
       <aside>
-        <section class="narrator">
+        <section class="narrator" hidden>
           <div class="section-top">
             <span class="eyebrow"><i class="agent-dot"></i> AGENT</span
             ><span id="narration-time" class="small-time">—</span>
           </div>
-          <h2 id="headline">思考の、その先へ。</h2>
-          <p id="narration">Agent の実況を待っています。</p>
+          <h2 id="headline"></h2>
+          <p id="narration"></p>
           <button id="focus-narration" class="text-button" hidden>
             <span data-icon="follow"></span>注目する
           </button>

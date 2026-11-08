@@ -222,7 +222,7 @@ function fit(ids = null) {
     maxX = Math.max(...list.map((n) => n.x)) + 108;
   const minY = Math.min(...list.map((n) => n.y)) - 70,
     maxY = Math.max(...list.map((n) => n.y)) + 70;
-  const top = width < 600 ? 155 : 225,
+  const top = width < 600 ? 115 : 145,
     bottom = 70;
   const k = Math.max(
     0.15,
@@ -558,7 +558,6 @@ function renderTransport() {
   }
 }
 function showFrame(id, reset = false) {
-  const before = current();
   currentId = id;
   const frame = current();
   if (!frame) {
@@ -566,15 +565,14 @@ function showFrame(id, reset = false) {
     return;
   }
   const p = frame.presentation;
-  $('scene-title').textContent = p.title || projectName;
+  $('project-name').textContent = p.title || projectName;
   $('rehearsal').hidden = p.mode !== 'rehearsal';
-  if (before?.presentation.sequence !== p.sequence) {
-    document.querySelector('.narrator').classList.remove('updated');
-    void document.querySelector('.narrator').offsetWidth;
-    document.querySelector('.narrator').classList.add('updated');
-  }
-  $('headline').textContent = p.headline || 'Link が、知識になる。';
-  $('narration').textContent = p.summary || 'Agent の実況を待っています。';
+
+  document.querySelector('.narrator').hidden = !(p.headline || p.summary);
+  $('headline').textContent = p.headline || '';
+  $('headline').hidden = !p.headline;
+  $('narration').textContent = p.summary || '';
+  $('narration').hidden = !p.summary;
   const narrative = [...frames].reverse().find((f) => f.id <= id && f.narration);
   $('narration-time').textContent = narrative ? time(narrative.time) : '—';
   $('focus-narration').hidden = !frame[level].edges.some((e) => p.focus?.includes(e.id));
@@ -832,7 +830,6 @@ async function loadSession() {
     connected = true;
     $('project-name').textContent = projectName;
     $('project-name').title = session.root;
-    $('scene-title').textContent = projectName;
     if (frames.length) {
       if (live) showFrame(frames.at(-1).id, first);
       else if (!frames.some((f) => f.id === currentId)) showFrame(frames[0].id, true);
