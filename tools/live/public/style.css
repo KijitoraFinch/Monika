@@ -6,14 +6,12 @@
     'Hiragino Sans',
     'Noto Sans JP',
     sans-serif;
-  color: #25342f;
+  color: #222222;
   background: #fff;
   font-synthesis: none;
-  --ink: #25342f;
-  --muted: #79827d;
+  --ink: #222222;
+  --muted: #737373;
   --line: #e5e5e5;
-  --green: #3e6c55;
-  --lime: #ddf3bc;
 }
 * {
   box-sizing: border-box;
@@ -68,10 +66,10 @@ header {
 .brand > svg {
   width: 33px;
   height: 33px;
-  fill: #25342f;
+  fill: #222222;
 }
 .brand > svg path {
-  stroke: var(--lime);
+  stroke: #fff;
   fill: none;
   stroke-width: 2.7;
   stroke-linejoin: round;
@@ -83,7 +81,7 @@ header {
 }
 .brand-live {
   margin-left: 2px;
-  color: #7c877e;
+  color: #737373;
   font-size: 14px;
   font-weight: 450;
 }
@@ -103,7 +101,7 @@ header {
 }
 .slash {
   font-size: 25px;
-  color: #c2c9bf;
+  color: #737373;
   font-weight: 200;
 }
 #rehearsal {
@@ -112,7 +110,7 @@ header {
   border: 1px solid #b7c2ac;
   padding: 4px 6px;
   border-radius: 4px;
-  color: #687460;
+  color: #737373;
 }
 .top-actions {
   margin-left: auto;
@@ -127,7 +125,7 @@ header {
   font-size: 9px;
   font-weight: 650;
   letter-spacing: 1.2px;
-  color: #628371;
+  color: #737373;
 }
 .connection i,
 .live-button i {
@@ -143,7 +141,7 @@ header {
   background: #b26049;
 }
 .connection.waiting {
-  color: #8c8d78;
+  color: #737373;
 }
 .connection.waiting i {
   background: #aaa58c;
@@ -162,7 +160,7 @@ header {
 }
 .icon-button.active {
   background: #dce9d2;
-  color: #416c4b;
+  color: #555555;
 }
 .icon-button svg,
 [data-icon] > svg {
@@ -213,11 +211,11 @@ main {
   font-size: 11px;
   padding: 8px 13px;
   border-radius: 7px;
-  color: #7b8679;
+  color: #737373;
 }
 .segmented button[aria-pressed='true'] {
   background: #fff;
-  color: #344837;
+  color: #222222;
   box-shadow: 0 1px 4px #26362212;
 }
 .search-wrap {
@@ -228,7 +226,7 @@ main {
   border: 1px solid #e5e5e5;
   border-radius: 9px;
   padding: 8px 10px;
-  color: #889380;
+  color: #737373;
   max-width: 195px;
 }
 .search-wrap [data-icon] > svg {
@@ -243,7 +241,7 @@ main {
   outline: none;
   background: none;
   font-size: 12px;
-  color: #334333;
+  color: #222222;
 }
 .search-wrap kbd {
   font-size: 10px;
@@ -262,7 +260,7 @@ main {
   font-size: 9px;
   letter-spacing: 1.6px;
   font-weight: 650;
-  color: #7d8978;
+  color: #737373;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -271,11 +269,11 @@ main {
   display: flex;
   gap: 24px;
   font-size: 10px;
-  color: #87907f;
+  color: #737373;
 }
 .numbers b {
   font-variant-numeric: tabular-nums;
-  color: #4a5a45;
+  color: #222222;
   font-size: 16px;
   font-weight: 550;
   margin-right: 4px;
@@ -314,12 +312,12 @@ main {
 .graph-node .node-title {
   font-size: 13px;
   font-weight: 550;
-  fill: #384632;
+  fill: #222222;
   pointer-events: none;
 }
 .graph-node .node-detail {
   font-size: 10px;
-  fill: #8d9885;
+  fill: #737373;
   pointer-events: none;
 }
 .graph-node .capture-dot {
@@ -343,7 +341,7 @@ main {
 }
 .graph-node .degree {
   font-size: 9px;
-  fill: #90a183;
+  fill: #737373;
 }
 .graph-edge {
   cursor: pointer;
@@ -371,7 +369,7 @@ main {
   opacity: 0.1;
 }
 .graph-edge .edge-label {
-  fill: #697b5b;
+  fill: #555555;
   font-size: 9px;
   text-anchor: middle;
   paint-order: stroke;
@@ -405,14 +403,14 @@ main {
   display: flex;
   gap: 18px;
   font-size: 9px;
-  color: #8d9887;
+  color: #737373;
 }
 .legend > span {
   color: var(--color);
 }
 .legend > span > span {
   margin-left: 4px;
-  color: #7c8776;
+  color: #737373;
 }
 .viewport-actions {
   pointer-events: auto;
@@ -437,7 +435,7 @@ main {
   justify-content: center;
   flex-direction: column;
   pointer-events: none;
-  color: #91a184;
+  color: #737373;
 }
 .empty h2 {
   font-size: 15px;
@@ -497,7 +495,7 @@ aside {
 .small-time {
   font-size: 9px;
   letter-spacing: 0.5px;
-  color: #92a087;
+  color: #737373;
   font-variant-numeric: tabular-nums;
 }
 .narrator h2 {
@@ -510,7 +508,7 @@ aside {
 .narrator p {
   font-size: 12px;
   line-height: 1.9;
-  color: #7a8872;
+  color: #737373;
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -520,7 +518,7 @@ aside {
   gap: 6px;
   font-size: 10px;
   padding: 0;
-  color: #65834b;
+  color: #555555;
   margin-top: 18px;
 }
 .text-button [data-icon] > svg {
@@ -566,7 +564,7 @@ aside:has(.narrator[hidden]) .activity {
   background: #628e43;
 }
 .event:hover .event-title {
-  color: #4d7a36;
+  color: #555555;
 }
 .event.active:before {
   background: #486f3b;
@@ -574,14 +572,14 @@ aside:has(.narrator[hidden]) .activity {
 }
 .event-title {
   font-size: 11px;
-  color: #526248;
+  color: #555555;
   line-height: 1.65;
   overflow-wrap: anywhere;
   display: block;
 }
 .event-meta {
   font-size: 9px;
-  color: #a2ad98;
+  color: #737373;
   display: flex;
   justify-content: space-between;
   margin-top: 7px;
@@ -608,7 +606,7 @@ aside:has(.narrator[hidden]) .activity {
 .inspector p {
   font-size: 11px;
   line-height: 1.9;
-  color: #819077;
+  color: #737373;
   overflow-wrap: anywhere;
   margin: 8px 0 15px;
 }
@@ -623,28 +621,28 @@ aside:has(.narrator[hidden]) .activity {
 .endpoint small {
   display: block;
   font-size: 9px;
-  color: #91a185;
+  color: #737373;
   margin-bottom: 5px;
 }
 .endpoint .selector-label {
   margin-top: 5px;
-  color: #7d8a72;
+  color: #737373;
   font-size: 10px;
 }
 .endpoint-arrow {
   font-size: 15px;
-  color: #a0af94;
+  color: #737373;
   padding: 4px 12px;
 }
 .capture-badge {
   font-size: 9px;
-  color: #76935d;
+  color: #737373;
   display: inline-block;
   margin-top: 10px;
 }
 .raw-details {
   font-size: 10px;
-  color: #87987a;
+  color: #737373;
   margin-top: 18px;
 }
 .raw-details summary {
@@ -657,7 +655,7 @@ aside:has(.narrator[hidden]) .activity {
   overflow: auto;
   font-size: 10px;
   line-height: 1.7;
-  color: #6d7c63;
+  color: #737373;
 }
 .link-chip {
   display: block;
@@ -666,10 +664,10 @@ aside:has(.narrator[hidden]) .activity {
   padding: 9px 0;
   width: 100%;
   border-top: 1px solid #edf0e7;
-  color: #64844d;
+  color: #555555;
 }
 .link-chip:hover {
-  color: #2c5220;
+  color: #222222;
 }
 footer {
   height: 81px;
@@ -684,7 +682,7 @@ footer {
 .time-code {
   font-family: ui-monospace, SFMono-Regular, monospace;
   font-size: 12px;
-  color: #6d8060;
+  color: #737373;
   font-variant-numeric: tabular-nums;
 }
 .timeline {
@@ -706,7 +704,7 @@ footer {
   display: flex;
   justify-content: space-between;
   font-size: 8px;
-  color: #a3af98;
+  color: #737373;
   position: absolute;
   top: 25px;
   width: 100%;
@@ -739,14 +737,14 @@ footer {
   font-size: 10px;
   letter-spacing: 1px;
   border-radius: 7px;
-  color: #8b9a7e;
+  color: #737373;
   min-width: 84px;
   justify-content: center;
 }
 .live-button.active {
   background: #e6f2d7;
   border-color: #d8e7c7;
-  color: #597c3e;
+  color: #555555;
 }
 .live-button #unread {
   background: #6a8d4d;
