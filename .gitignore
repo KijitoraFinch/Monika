@@ -26,3 +26,6 @@ DESIGNDOC.md
 /scripts/playground.py
 /scripts/save_session.py
 /Justfile
+
+# Local visualization sessions and Agent narration
+.monika-live/

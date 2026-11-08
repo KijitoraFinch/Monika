@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Monika — Live</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231b2926'/%3E%3Cpath d='M7 22V10l9 9 9-9v12' fill='none' stroke='%23d6f5ab' stroke-width='3'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="9" />
+          <path d="M8 22V11l8 8 8-8v11" /></svg
+        ><strong>monika</strong><span class="brand-live">live</span>
+      </div>
+      <div class="project">
+        <span class="slash">/</span><span id="project-name">—</span
+        ><span id="rehearsal" hidden>REHEARSAL</span>
+      </div>
+      <div class="top-actions">
+        <span id="connection" class="connection"><i></i><span>CONNECTING</span></span
+        ><button
+          id="fullscreen"
+          class="icon-button"
+          aria-label="全画面"
+          title="全画面 (F)"
+          data-icon="fullscreen"
+        ></button>
+      </div>
+    </header>
+    <main>
+      <section class="stage" aria-label="Link グラフ">
+        <div class="stage-toolbar">
+          <div class="segmented" aria-label="グラフの粒度">
+            <button id="resource-mode" aria-pressed="true">Resource</button
+            ><button id="selector-mode" aria-pressed="false">RegionSelector</button>
+          </div>
+          <div class="search-wrap">
+            <span data-icon="search"></span
+            ><input
+              id="search"
+              type="search"
+              placeholder="検索"
+              aria-label="Resource・Link を検索"
+              autocomplete="off"
+            /><kbd>/</kbd>
+          </div>
+        </div>
+        <div class="stage-heading">
+          <span class="eyebrow">KNOWLEDGE IN MOTION</span>
+          <h1 id="scene-title">つながる、思考。</h1>
+          <div class="numbers">
+            <span><b id="node-count">0</b> <span id="node-unit">Nodes</span></span
+            ><span><b id="link-count">0</b> Links</span
+            ><span><b id="capture-count">0</b> Captures</span>
+          </div>
+        </div>
+        <div id="problem" role="status" hidden></div>
+        <svg id="graph" aria-label="Monika の Link" role="group">
+          <defs>
+            <marker
+              id="arrow"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="5"
+              markerHeight="5"
+              orient="auto-start-reverse"
+            >
+              <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="context-stroke" stroke-width="1.5" />
+            </marker>
+          </defs>
+          <g id="world">
+            <g id="edge-layer"></g>
+            <g id="node-layer"></g>
+          </g>
+        </svg>
+        <div id="empty" class="empty">
+          <svg viewBox="0 0 160 90" aria-hidden="true">
+            <path d="M35 45H125" />
+            <circle cx="35" cy="45" r="13" />
+            <circle cx="125" cy="45" r="13" />
+            <circle class="traveller" cx="80" cy="45" r="4" />
+          </svg>
+          <h2>最初の Link を待っています</h2>
+          <span id="empty-detail"></span>
+        </div>
+        <div class="stage-bottom">
+          <div class="legend">
+            <span style="--color: #7b6bc4">● <span>文書</span></span
+            ><span style="--color: #377e85">● <span>コード</span></span
+            ><span style="--color: #c28b38">● <span>テスト</span></span
+            ><span style="--color: #bf725c">● <span>データ</span></span>
+          </div>
+          <div class="viewport-actions">
+            <button
+              id="follow"
+              class="icon-button active"
+              title="更新箇所を追う"
+              aria-label="更新箇所を追う"
+              aria-pressed="true"
+              data-icon="follow"
+            ></button
+            ><span class="separator"></span
+            ><button
+              id="zoom-out"
+              class="icon-button"
+              title="縮小"
+              aria-label="縮小"
+              data-icon="minus"
+            ></button
+            ><button
+              id="fit"
+              class="icon-button"
+              title="全体を表示 (0)"
+              aria-label="全体を表示"
+              data-icon="fit"
+            ></button
+            ><button
+              id="zoom-in"
+              class="icon-button"
+              title="拡大"
+              aria-label="拡大"
+              data-icon="plus"
+            ></button>
+          </div>
+        </div>
+      </section>
+      <aside>
+        <section class="narrator">
+          <div class="section-top">
+            <span class="eyebrow"><i class="agent-dot"></i> AGENT</span
+            ><span id="narration-time" class="small-time">—</span>
+          </div>
+          <h2 id="headline">思考の、その先へ。</h2>
+          <p id="narration">Agent の実況を待っています。</p>
+          <button id="focus-narration" class="text-button" hidden>
+            <span data-icon="follow"></span>注目する
+          </button>
+        </section>
+        <section id="inspector" class="inspector" hidden>
+          <div class="section-top">
+            <span id="inspector-kind" class="eyebrow">LINK</span
+            ><button
+              id="close-inspector"
+              class="icon-button"
+              aria-label="選択を解除"
+              data-icon="close"
+            ></button>
+          </div>
+          <div id="inspector-body"></div>
+        </section>
+        <section class="activity">
+          <div class="section-top">
+            <span class="eyebrow">ACTIVITY</span><span id="event-count" class="small-time">0</span>
+          </div>
+          <div id="activity-list"></div>
+        </section>
+      </aside>
+    </main>
+    <footer>
+      <button
+        id="play"
+        class="icon-button"
+        title="一時停止 / 再生 (Space)"
+        aria-label="一時停止"
+        data-icon="pause"
+      ></button
+      ><span id="elapsed" class="time-code">00:00</span>
+      <div class="timeline">
+        <div id="ticks"></div>
+        <input id="scrubber" type="range" min="0" max="0" value="0" aria-label="時間を移動" />
+        <div class="timeline-labels">
+          <span id="start-time">—</span><span id="end-time">—</span>
+        </div>
+      </div>
+      <button id="go-live" class="live-button active">
+        <i></i><span>LIVE</span><span id="unread" hidden>0</span>
+      </button>
+    </footer>
+  </body>
+</html>
