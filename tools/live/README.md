@@ -12,6 +12,17 @@ Resource／RegionSelector の切り替え、ノードや Link の選択、ドラ
 
 実況欄は Agent がコメントを送ったときだけ表示します。
 
+同じ Sidecar 内の案件を分けて表示する場合は、起動前に `.monika-live/projects.json` を用意します。例:
+
+```json
+[
+  { "id": "lighting", "title": "照明", "directories": ["projects/lighting"] },
+  { "id": "game", "title": "ゲーム", "directories": ["projects/game"] }
+]
+```
+
+上部の選択欄で案件を切り替えられ、`http://127.0.0.1:4317/?project=lighting` で直接開けます。指定ディレクトリ内の Resource が source または target にある Link を両端ごと表示します。グラフ・件数・履歴を絞り、実況は `focus` がその案件の Link を指すものを表示します。対象のない実況は全体表示だけに表示します。これは表示範囲の切り替えであり、Sidecar や Agent の作業環境の分離ではありません。設定を変更したらサーバーを再起動します。
+
 新規・更新された Link が短く動き、Capture を持つ端点には小さな印が付きます。グラフ更新では Resource を観測しません。ノードや Link にホバーすると `monika read` で指定箇所を読み取り、内容を表示します。検査は実行しません。Agent の説明は Agent の説明として表示します。
 
 ノードのホバーでは参照位置を選択でき、Link のホバーでは参照元と参照先を並べて表示します。クリックするとプレビューを固定できます。ローカルの入力が Observation と一致するときは元の行番号も表示します。`現在` は現在の設定での解決結果、`Capture` は保存内容です。時間軸で過去へ移動しても、`現在` のプレビューは当時の内容を再現するものではありません。

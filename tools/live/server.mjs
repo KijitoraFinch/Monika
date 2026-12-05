@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import { parseArgs } from 'node:util';
 import { canonical, digest, changes, projectGraph, validatePresentation } from './model.mjs';
 import { readPreview } from './preview.mjs';
+import { validateProjects, scopeFrames } from './projects.mjs';
 
 const exec = promisify(execFile);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -32,6 +33,9 @@ export async function createLive({
       throw error;
     }
   };
+  const projects = validateProjects(
+    JSON.parse((await optional(path.join(directory, 'projects.json'))) || '[]'),
+  );
   let frames = ((await optional(journal)) || '')
     .trim()
     .split('\n')
@@ -40,13 +44,24 @@ export async function createLive({
     .slice(-history);
   let signature = null;
   let state = { status: 'waiting', message: '' };
-  const clients = new Set();
+  const clients = new Map();
+  const scoped = new Map();
+  function viewFrames(project) {
+    if (!project) return frames;
+    if (!scoped.has(project.id)) scoped.set(project.id, scopeFrames(frames, project));
+    return scoped.get(project.id);
+  }
   const previewControllers = new Set();
   let stopped = false;
   let timer;
   function broadcast(event, data) {
-    const message = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-    for (const response of clients) response.write(message);
+    for (const [response, project] of clients) {
+      const frame = event === 'frame' ? viewFrames(project).at(-1) : null;
+      if (event === 'frame' && frame?.id !== data.id) continue;
+      response.write(
+        `event: ${event}\ndata: ${JSON.stringify(frame ? clientFrame(frame) : data)}\n\n`,
+      );
+    }
   }
   function setState(status, message = '') {
     if (state.status === status && state.message === message) return;
@@ -131,7 +146,8 @@ export async function createLive({
     await appendFile(journal, JSON.stringify(frame) + '\n');
     frames.push(frame);
     if (frames.length > history) frames.shift();
-    broadcast('frame', clientFrame(frame));
+    scoped.clear();
+    broadcast('frame', frame);
   }
   await tick();
   async function schedule() {
@@ -170,12 +186,21 @@ export async function createLive({
       return;
     }
     try {
+      const projectId = url.searchParams.get('project');
+      const selectedProject = projectId ? projects.find((p) => p.id === projectId) : null;
+      if (projectId && !selectedProject) {
+        json(404, { error: 'Unknown project' });
+        return;
+      }
       if (url.pathname === '/api/session') {
         json(200, {
           project: path.basename(project),
           root: project,
           state,
-          frames: frames.map(clientFrame),
+          projects,
+          selectedProject: selectedProject?.id || null,
+          latestId: frames.at(-1)?.id || 0,
+          frames: viewFrames(selectedProject).map(clientFrame),
           history,
         });
       } else if (url.pathname === '/api/link') {
@@ -201,7 +226,9 @@ export async function createLive({
         }
         const abort = new AbortController();
         previewControllers.add(abort);
-        abort.signal.addEventListener('abort', () => response.destroy(), { once: true });
+        abort.signal.addEventListener('abort', () => response.destroy(), {
+          once: true,
+        });
         response.on('close', () => {
           if (!response.writableEnded) abort.abort();
         });
@@ -220,13 +247,16 @@ export async function createLive({
           previewControllers.delete(abort);
         }
       } else if (url.pathname === '/events') {
-        response.writeHead(200, { 'Content-Type': 'text/event-stream', Connection: 'keep-alive' });
+        response.writeHead(200, {
+          'Content-Type': 'text/event-stream',
+          Connection: 'keep-alive',
+        });
         response.write(`event: state\ndata: ${JSON.stringify(state)}\n\n`);
         // Catch edits between the initial fetch and the SSE connection.
         const since = Number(url.searchParams.get('since'));
-        for (const frame of frames.filter((f) => f.id > since))
+        for (const frame of viewFrames(selectedProject).filter((f) => f.id > since))
           response.write(`event: frame\ndata: ${JSON.stringify(clientFrame(frame))}\n\n`);
-        clients.add(response);
+        clients.set(response, selectedProject);
         const heartbeat = setInterval(() => response.write(': heartbeat\n\n'), 15000);
         request.on('close', () => {
           clients.delete(response);
@@ -252,7 +282,7 @@ export async function createLive({
     stopped = true;
     clearTimeout(timer);
     for (const controller of previewControllers) controller.abort();
-    for (const response of clients) response.end();
+    for (const response of clients.keys()) response.end();
     await new Promise((resolve) => server.close(resolve));
   }
   return { url: `http://127.0.0.1:${server.address().port}`, close, project };

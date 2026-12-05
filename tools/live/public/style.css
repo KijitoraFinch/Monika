@@ -25,7 +25,8 @@ body {
   flex-direction: column;
 }
 button,
-input {
+input,
+select {
   font: inherit;
 }
 button {
@@ -34,6 +35,7 @@ button {
 }
 button:focus-visible,
 input:focus-visible,
+select:focus-visible,
 [role='button']:focus-visible {
   outline: 2px solid #777777;
   outline-offset: 4px;
@@ -99,6 +101,17 @@ header {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+#project-select {
+  max-width: 30vw;
+  min-width: 0;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+  text-overflow: ellipsis;
+  cursor: pointer;
 }
 .slash {
   font-size: 25px;

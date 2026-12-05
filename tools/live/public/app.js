@@ -1,5 +1,17 @@
 import { createPreview } from '/preview.js';
 const $ = (id) => document.getElementById(id);
+const projectScope = new URL(location.href).searchParams.get('project');
+const scopedUrl = (path) => {
+  const url = new URL(path, location.origin);
+  if (projectScope) url.searchParams.set('project', projectScope);
+  return url;
+};
+$('project-select').onchange = (event) => {
+  const url = new URL(location.href);
+  if (event.target.value) url.searchParams.set('project', event.target.value);
+  else url.searchParams.delete('project');
+  location.assign(url);
+};
 const icons = {
   fullscreen: 'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5',
   search: 'M21 21l-5-5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
@@ -265,7 +277,14 @@ function graph(data, reset = false) {
     if (!groups.has(item.kind)) groups.set(item.kind, []);
     groups.get(item.kind).push(item);
   }
-  const groupX = { idea: -570, doc: -325, code: 0, test: 325, data: 90, resource: 565 };
+  const groupX = {
+    idea: -570,
+    doc: -325,
+    code: 0,
+    test: 325,
+    data: 90,
+    resource: 565,
+  };
   nodes = data.nodes.map((item) => {
     const group = groups.get(item.kind),
       index = group.indexOf(item);
@@ -278,7 +297,15 @@ function graph(data, reset = false) {
       (row - (rows - 1) / 2) * 105 +
       (item.kind === 'data' ? Math.max(190, (groups.get('code')?.length || 1) * 50) : 0);
     const old = positions.get(level + item.id);
-    const n = { ...item, x: old?.x ?? homeX, y: old?.y ?? homeY, vx: 0, vy: 0, homeX, homeY };
+    const n = {
+      ...item,
+      x: old?.x ?? homeX,
+      y: old?.y ?? homeY,
+      vx: 0,
+      vy: 0,
+      homeX,
+      homeY,
+    };
     positions.set(level + item.id, n);
     return n;
   });
@@ -303,10 +330,22 @@ function graph(data, reset = false) {
   for (const n of nodes) {
     let el = nodeElements.get(n.id);
     if (!el) {
-      el = svg('g', { class: 'graph-node', role: 'button', tabindex: 0, 'data-node': n.id });
+      el = svg('g', {
+        class: 'graph-node',
+        role: 'button',
+        tabindex: 0,
+        'data-node': n.id,
+      });
       el.append(
         svg('rect', { width: 164, height: 54, rx: 9 }),
-        svg('rect', { x: 13, y: 13, width: 5, height: 5, rx: 1.5, class: 'node-accent' }),
+        svg('rect', {
+          x: 13,
+          y: 13,
+          width: 5,
+          height: 5,
+          rx: 1.5,
+          class: 'node-accent',
+        }),
         svg('text', { x: 25, y: 20, class: 'node-title' }),
         svg('text', { x: 13, y: 39, class: 'node-detail' }),
         svg('circle', { cx: 154, cy: 0, r: 4, class: 'capture-dot' }),
@@ -331,7 +370,12 @@ function graph(data, reset = false) {
   for (const e of edges) {
     let el = edgeElements.get(e.id);
     if (!el) {
-      el = svg('g', { class: 'graph-edge', 'data-edge': e.id, role: 'button', tabindex: 0 });
+      el = svg('g', {
+        class: 'graph-edge',
+        'data-edge': e.id,
+        role: 'button',
+        tabindex: 0,
+      });
       el.append(
         svg('path', { class: 'edge-hit' }),
         svg('path', { class: 'edge-line' }),
@@ -719,7 +763,7 @@ $('fullscreen').onclick = async () => {
 };
 window.addEventListener('keydown', (event) => {
   if (
-    /INPUT|TEXTAREA|SUMMARY/.test(event.target.tagName) ||
+    /INPUT|TEXTAREA|SELECT|SUMMARY/.test(event.target.tagName) ||
     event.ctrlKey ||
     event.metaKey ||
     event.altKey
@@ -886,7 +930,7 @@ new ResizeObserver(() => {
 let source;
 function connect(since) {
   source?.close();
-  source = new EventSource(`/events?since=${since}`);
+  source = new EventSource(scopedUrl(`/events?since=${since}`));
   source.onopen = () => {
     connected = true;
     setConnection();
@@ -915,7 +959,7 @@ function connect(since) {
 }
 async function loadSession() {
   try {
-    const response = await fetch('/api/session');
+    const response = await fetch(scopedUrl('/api/session'));
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const session = await response.json();
     const first = !frames.length;
@@ -926,13 +970,21 @@ async function loadSession() {
     connected = true;
     $('project-name').textContent = projectName;
     $('project-name').title = session.root;
+    const selector = $('project-select');
+    selector.replaceChildren(
+      new Option('すべて', ''),
+      ...(session.projects || []).map((project) => new Option(project.title, project.id)),
+    );
+    selector.value = session.selectedProject || '';
+    selector.hidden = !session.projects?.length;
+    $('project-name').hidden = !selector.hidden;
     if (frames.length) {
       if (live) showFrame(frames.at(-1).id, first);
       else if (!frames.some((f) => f.id === currentId)) showFrame(frames[0].id, true);
       else showFrame(currentId);
     } else renderTransport();
     setConnection();
-    connect(frames.at(-1)?.id || 0);
+    connect(session.latestId || 0);
   } catch (error) {
     connected = false;
     setConnection();
