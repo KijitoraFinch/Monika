@@ -261,6 +261,199 @@ fn checks_distinguish_failed_conditions_from_execution_errors_and_allow_new_anno
 }
 
 #[test]
+fn check_reports_every_link_and_records_link_specific_failures() -> Result<()> {
+    let dir = setup()?;
+    let mut unknown_name = link("unknown_name", 0, json!(null));
+    unknown_name["target"] = json!({"name":"unknown"});
+    let mut missing_resource = link("missing_resource", 0, json!(null));
+    missing_resource["source"] = selector("missing.json", 0);
+    let mut missing_capture = link("missing_capture", 0, json!(null));
+    missing_capture["source"]["capture"] = json!("0".repeat(64));
+    let links = [
+        link("first", 2, json!(null)),
+        unknown_name,
+        missing_resource,
+        missing_capture,
+        link("failed_condition", 2, json!({"expected_count":99})),
+        link("last", 1, json!({"expected_count":3})),
+    ];
+    let result = run(dir.path(), &["check"], &links)?;
+    assert_eq!(result.code, 2, "{result:?}");
+    assert_eq!(result.values.len(), links.len());
+    let summary: Vec<_> = result
+        .values
+        .iter()
+        .map(|record| {
+            let errors: Vec<_> = record["errors"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|error| format!("{}:{}", error["stage"], error["subject"]).replace('"', ""))
+                .collect();
+            (
+                record["input"]["id"].as_str().unwrap(),
+                record["valid"].as_bool().unwrap(),
+                errors.join(","),
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            ("first", true, "".into()),
+            ("unknown_name", false, "selector:target".into()),
+            ("missing_resource", false, "resolve:source".into()),
+            ("missing_capture", false, "capture:source".into()),
+            ("failed_condition", false, "".into()),
+            ("last", true, "".into()),
+        ]
+    );
+    // The endpoint that did resolve is still reported next to the failed one.
+    for record in &result.values[1..4] {
+        let (failed, resolved) = if record["source"].is_null() {
+            ("source", "target")
+        } else {
+            ("target", "source")
+        };
+        assert_eq!(record[failed], Value::Null);
+        assert_eq!(record[resolved]["region"]["content"]["count"], 3);
+        assert_eq!(record["findings"], json!([]));
+        assert!(record["errors"][0]["message"].as_str().unwrap().len() > 10);
+    }
+    assert_eq!(
+        result.values[4]["findings"][0]["findings"][0]["status"],
+        "fail"
+    );
+    let diagnostics: Vec<_> = result.error.lines().collect();
+    assert_eq!(diagnostics.len(), 3, "{result:?}");
+    assert!(diagnostics[0].starts_with("check input record 2: Link unknown_name target: "));
+    assert!(diagnostics[1].starts_with("check input record 3: Link missing_resource source: "));
+    assert!(diagnostics[2].starts_with("check input record 4: Link missing_capture source: "));
+
+    // Failed checks alone remain exit code 1, and stderr stays empty.
+    let result = run(dir.path(), &["check"], &links[4..])?;
+    assert_eq!(result.code, 1);
+    assert!(result.error.is_empty());
+
+    // An input that is not a Link stops the run; nothing after it is read.
+    let result = run(
+        dir.path(),
+        &["check"],
+        &[
+            links[0].clone(),
+            json!({"id":"not a Link"}),
+            links[5].clone(),
+        ],
+    )?;
+    assert_eq!(result.code, 2);
+    assert_eq!(result.values.len(), 1);
+    assert!(result.error.contains("check input record 2"), "{result:?}");
+    Ok(())
+}
+
+#[test]
+fn check_continues_after_an_extension_process_fails_without_restarting_it() -> Result<()> {
+    let dir = setup()?;
+    let path = dir.path().join("monika.json");
+    let mut config: Value = serde_json::from_slice(&fs::read(&path)?)?;
+    config["extensions"]["gone"] = json!({"command":["false"],"revision":"1","schemes":[]});
+    config["checks"] = json!([]);
+    fs::write(&path, serde_json::to_vec(&config)?)?;
+    let mut crashed = link("crashed", 0, json!(null));
+    crashed["target"] = json!({"extension":"gone","resource":"rows.json"});
+    let mut again = crashed.clone();
+    again["id"] = json!("again");
+    let result = run(
+        dir.path(),
+        &["check"],
+        &[crashed, link("healthy", 1, json!(null)), again],
+    )?;
+    assert_eq!(result.code, 2, "{result:?}");
+    assert_eq!(result.values.len(), 3);
+    assert_eq!(result.values[1]["valid"], true);
+    for record in [&result.values[0], &result.values[2]] {
+        assert_eq!(record["errors"][0]["stage"], "resolve");
+        assert_eq!(record["errors"][0]["subject"], "target");
+        assert_eq!(record["source"]["region"]["content"]["count"], 3);
+    }
+    // The second failure repeats the recorded one instead of starting the process again.
+    assert_eq!(
+        result.values[0]["errors"][0]["message"],
+        result.values[2]["errors"][0]["message"]
+    );
+    Ok(())
+}
+
+#[test]
+fn check_fails_empty_endpoints_until_a_capture_confirms_them() -> Result<()> {
+    let dir = setup()?;
+    save(dir.path(), &[link("none", 9, json!(null))])?;
+    let links = success(run(dir.path(), &["links"], &[])?);
+
+    // read and compare treat the empty Region as an ordinary result.
+    let read = success(run(dir.path(), &["read", "--at", "/target"], &links)?);
+    assert_eq!(read[0]["region"]["empty"], true);
+    assert_eq!(read[0]["region"]["content"]["count"], 0);
+    let source = success(run(dir.path(), &["read", "--at", "/source"], &links)?);
+    assert!(source[0]["region"].get("empty").is_none());
+    let compared = success(run(
+        dir.path(),
+        &["compare", "--left", "/target", "--right", "/source"],
+        &links,
+    )?);
+    assert_eq!(compared[0]["relation"], "within");
+
+    let result = run(dir.path(), &["check"], &links)?;
+    assert_eq!(result.code, 1, "{result:?}");
+    assert!(result.error.is_empty());
+    assert_eq!(result.values[0]["valid"], false);
+    assert_eq!(result.values[0]["empty"], json!(["target"]));
+    assert_eq!(result.values[0]["errors"], json!([]));
+    assert_eq!(result.values[0]["captures"], json!({}));
+
+    // Capturing the empty endpoint records that it was reviewed as empty.
+    success(run(
+        dir.path(),
+        &["capture", "--link", "none", "--endpoint", "target"],
+        &[],
+    )?);
+    let links = success(run(dir.path(), &["links"], &[])?);
+    let confirmed = success(run(dir.path(), &["check"], &links)?);
+    assert_eq!(confirmed[0]["valid"], true);
+    assert_eq!(confirmed[0]["empty"], json!(["target"]));
+    assert_eq!(confirmed[0]["captures"]["target"]["changed"], false);
+    let saved = success(run(
+        dir.path(),
+        &["read", "--captured", "--at", "/target"],
+        &links,
+    )?);
+    assert_eq!(saved[0]["region"]["empty"], true);
+
+    // Content appearing in a Region captured as empty is a change like any other.
+    fs::write(dir.path().join("rows.json"), "[1,2,9]")?;
+    let result = run(dir.path(), &["check"], &links)?;
+    assert_eq!(result.code, 1);
+    assert_eq!(result.values[0]["empty"], json!([]));
+    assert_eq!(result.values[0]["captures"]["target"]["changed"], true);
+
+    // A captured endpoint that now selects nothing is both changed and empty.
+    success(run(
+        dir.path(),
+        &["capture", "--link", "none", "--endpoint", "target"],
+        &[],
+    )?);
+    let links = success(run(dir.path(), &["links"], &[])?);
+    success(run(dir.path(), &["check"], &links)?);
+    fs::write(dir.path().join("rows.json"), "[1,2,3]")?;
+    let result = run(dir.path(), &["check"], &links)?;
+    assert_eq!(result.code, 1);
+    assert_eq!(result.values[0]["empty"], json!(["target"]));
+    assert_eq!(result.values[0]["captures"]["target"]["changed"], true);
+    assert_eq!(result.values[0]["target"]["region"]["empty"], true);
+    Ok(())
+}
+
+#[test]
 fn duplicates_only_compare_the_supplied_links_and_preserve_identity() -> Result<()> {
     let dir = setup()?;
     let first = link("one", 1, json!(null));
@@ -282,14 +475,56 @@ fn duplicates_only_compare_the_supplied_links_and_preserve_identity() -> Result<
     assert_eq!(result.values[0]["duplicates"], json!(["two"]));
     assert_eq!(result.values[1]["duplicates"], json!(["one"]));
     assert_eq!(result.values[2]["valid"], true);
+    // A Link that cannot be resolved is reported and left out of the comparison.
+    let mut broken = link("broken", 0, json!(null));
+    broken["target"] = selector("missing.json", 0);
+    let second = link("two", 0, json!(null));
+    let result = run(
+        dir.path(),
+        &["check", "--duplicates"],
+        &[first.clone(), broken, second],
+    )?;
+    assert_eq!(result.code, 2);
+    assert_eq!(result.values.len(), 3);
+    assert_eq!(result.values[0]["duplicates"], json!(["two"]));
+    assert_eq!(result.values[1]["duplicates"], json!([]));
+    assert_eq!(result.values[1]["errors"][0]["stage"], "resolve");
+    assert_eq!(result.values[2]["duplicates"], json!(["one"]));
+    assert_eq!(result.error.lines().count(), 1, "{result:?}");
     assert_eq!(
         run(
             dir.path(),
             &["check", "--duplicates"],
-            &[first.clone(), first]
+            &[first.clone(), first.clone()]
         )?
         .code,
         2
+    );
+    // A comparison that cannot run is recorded on both Links; their results are kept.
+    let path = dir.path().join("monika.json");
+    let mut config: Value = serde_json::from_slice(&fs::read(&path)?)?;
+    config["extensions"]["gone"] = json!({"command":["false"],"revision":"1","schemes":[]});
+    config["comparators"] = json!({"test.sets.v1":"gone"});
+    fs::write(&path, serde_json::to_vec(&config)?)?;
+    let result = run(
+        dir.path(),
+        &["check", "--duplicates"],
+        &[first, link("two", 0, json!(null))],
+    )?;
+    assert_eq!(result.code, 2, "{result:?}");
+    assert_eq!(result.values.len(), 2);
+    for (record, other) in result.values.iter().zip(["two", "one"]) {
+        assert_eq!(record["valid"], false);
+        assert_eq!(record["duplicates"], json!([]));
+        assert_eq!(record["errors"][0]["stage"], "duplicates");
+        assert_eq!(record["errors"][0]["subject"], other);
+        assert_eq!(record["source"]["region"]["content"]["count"], 3);
+    }
+    assert!(
+        result
+            .error
+            .contains("Link one duplicate comparison with two: "),
+        "{result:?}"
     );
     Ok(())
 }
@@ -553,14 +788,28 @@ fn capture_mismatches_missing_objects_and_corruption_are_errors_before_resolutio
     let mut config: Value = serde_json::from_slice(&fs::read(&path)?)?;
     config["names"]["all"] = selector("rows.json", 2);
     fs::write(&path, serde_json::to_vec(&config)?)?;
-    let before = wire(dir.path())?.len();
+    let resolutions = |root: &Path| -> Result<usize> {
+        Ok(wire(root)?
+            .iter()
+            .filter(|value| value["message"]["operation"] == "resolve")
+            .count())
+    };
+    let before = resolutions(dir.path())?;
     let mismatch = run(dir.path(), &["check"], std::slice::from_ref(&item))?;
     assert_eq!(mismatch.code, 2);
     assert!(
         mismatch.error.contains("selector does not match"),
         "{mismatch:?}"
     );
-    assert_eq!(wire(dir.path())?.len(), before);
+    let record = &mismatch.values[0];
+    assert_eq!(record["valid"], false);
+    assert_eq!(record["errors"][0]["stage"], "capture");
+    assert_eq!(record["errors"][0]["subject"], "target");
+    assert_eq!(record["target"], Value::Null);
+    assert_eq!(record["captures"], json!({}));
+    // Only the source is interpreted; the mismatched endpoint needs a review first.
+    assert_eq!(record["source"]["region"]["content"]["count"], 3);
+    assert_eq!(resolutions(dir.path())?, before + 1);
     let read = success(run(
         dir.path(),
         &["read", "--captured", "--at", "/target"],

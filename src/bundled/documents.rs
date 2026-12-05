@@ -477,6 +477,7 @@ fn html_region(query: &Value, observation: &Observation, source: &str) -> Result
     }
     Ok(json!({
         "domain": HTML_DOMAIN,
+        "empty": roots.is_empty(),
         "identity": HtmlIdentity { observation: observation.id.clone(), roots },
         "content": { "html": html }
     }))
@@ -616,7 +617,8 @@ mod tests {
                 }]
             );
             let value = resolved(name, Value::Null, b"hello").unwrap();
-            assert_eq!(value.as_object().unwrap().len(), 3);
+            assert_eq!(value.as_object().unwrap().len(), 4);
+            assert_eq!(value["empty"], false);
             assert!(value.get("observations").is_none());
         }
         assert!(manifest("pdf").is_none());
@@ -655,6 +657,8 @@ mod tests {
         let empty = region("text", Value::Null, "");
         assert_eq!(empty.identity["ranges"], json!([]));
         assert_eq!(empty.content, json!({"text":""}));
+        assert!(empty.empty);
+        assert!(!region("text", Value::Null, "\n").empty);
     }
 
     #[test]
@@ -681,6 +685,7 @@ mod tests {
             let result = region("text", query, "data");
             assert_eq!(result.identity["ranges"], json!([]));
             assert_eq!(result.content, json!({"text":""}));
+            assert!(result.empty);
         }
         error(
             "text",
@@ -1048,6 +1053,7 @@ mod tests {
         let empty = region("html", json!({"css":".missing"}), HTML);
         assert_eq!(empty.identity["roots"], json!([]));
         assert_eq!(empty.content, json!({"html":[]}));
+        assert!(empty.empty && !whole.empty && !root.empty);
         related("html", &root, &empty, Relation::Contains);
         related(
             "html",

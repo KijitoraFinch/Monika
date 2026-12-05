@@ -45,7 +45,7 @@ monika extension show markdown
 {"left":{"extension":"text","resource":"src/main.rs"},"right":{"extension":"code","resource":"src/main.rs","query":{"symbol":"main"}}}
 ```
 
-この入力を `monika compare` に渡すと、全文と関数の包含を調べられます。Capture の変更検査では選んだ `content` を比べ、選択外への追記による行番号の移動だけでは変更になりません。行番号で選んだ場合は、同じ行番号が指す現在の内容を検査します。
+この入力を `monika compare` に渡すと、全文と関数の包含を調べられます。存在しない見出しや一致のない検索など、何も選択しなかった結果は `region.empty` が `true` の空の Region です。`monika check` は、Capture のない端点が空の Link を検査不合格にします。Capture の変更検査では選んだ `content` を比べ、選択外への追記による行番号の移動だけでは変更になりません。行番号で選んだ場合は、同じ行番号が指す現在の内容を検査します。
 
 `file` の解決結果は `{"sha256":"…","size":123}` です。バイナリ成果物も参照・変更検査できます。本文を引用する Capture には、その形式を解釈する拡張を使います。不在と、権限不足・ディレクトリなどの読み取り失敗は区別します。
 

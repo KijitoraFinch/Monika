@@ -865,6 +865,7 @@ mod tests {
             identity: value["identity"].clone(),
             content: value["content"].clone(),
             observations: vec![observation.id.clone()],
+            empty: value["empty"].as_bool().unwrap(),
         }
     }
 
@@ -1237,6 +1238,7 @@ mod tests {
         let result = selection("x.rs", source, query).unwrap();
         assert_eq!(result["identity"]["ranges"], json!([]));
         assert_eq!(result["content"]["text"], "");
+        assert_eq!(result["empty"], true);
     }
 
     #[test]

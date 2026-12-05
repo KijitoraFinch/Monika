@@ -81,11 +81,14 @@ def execute(operation, data, context):
                 for index, row in enumerate(rows)
                 if row >= query.get("minimum", 0)
             )
-        return {
+        region = {
             "domain": "test.sets.v1",
             "identity": sorted(selected),
             "content": {"count": len(selected)},
         }
+        if not selected:
+            region["empty"] = True
+        return region
     if operation == "compare":
         if NAME == "broken":
             return "contains"

@@ -80,7 +80,10 @@ enum Command {
         )]
         right: String,
     },
-    /// Check endpoint resolution, Capture content changes, and configured annotation conditions
+    /// Check every input Link: endpoint resolution, empty selections, Capture content changes, annotation conditions
+    #[command(
+        after_help = "Emits one record per Link: {input, valid, source, target, errors, empty, captures, findings, duplicates, observations}.\nA Link whose endpoint or Capture cannot be processed has the reason in errors ({stage, subject, message}),\nnull for that endpoint, and makes the exit code 2; the remaining Links are still checked.\nAn endpoint that selects nothing is listed in empty and fails unless its Capture recorded the same content.\nList the Links needing attention:\n  monika links | monika check | jq -c 'select(.valid | not) | {id: .input.id, errors, empty, captures, duplicates}'"
+    )]
     Check {
         #[command(flatten)]
         input: AtArgs,
@@ -203,6 +206,33 @@ fn pointer(value: &str) -> Result<()> {
     Ok(())
 }
 
+/// A Link that could not be checked is an execution failure; one that was
+/// checked and found invalid is a failed check.
+fn outcome(result: &operations::Checked) -> u8 {
+    if !result.errors.is_empty() {
+        2
+    } else if !result.valid {
+        1
+    } else {
+        0
+    }
+}
+
+/// Diagnose the Link's failures on stderr; the record itself goes to stdout.
+fn report(record: usize, result: &operations::Checked, reported: usize) {
+    for error in &result.errors[reported..] {
+        let place = match error.stage.as_str() {
+            "check" => format!("annotation check by {}", error.subject),
+            "duplicates" => format!("duplicate comparison with {}", error.subject),
+            _ => error.subject.clone(),
+        };
+        eprintln!(
+            "check input record {record}: Link {} {place}: {}",
+            result.link.id, error.message
+        );
+    }
+}
+
 async fn execute(cli: Cli, host: &mut Host) -> Result<u8> {
     let root = match cli.root {
         Some(root) => root,
@@ -295,21 +325,21 @@ async fn execute(cli: Cli, host: &mut Host) -> Result<u8> {
                 let result = operations::check(&mut engine, value, &args.at)
                     .await
                     .with_context(|| format!("check input record {record}"))?;
+                report(record, &result, 0);
                 if duplicates {
-                    checked.push(result);
+                    checked.push((record, result));
                 } else {
-                    if !result.valid {
-                        exit = 1;
-                    }
+                    exit = exit.max(outcome(&result));
                     emit(&result).await?;
                 }
             }
             if duplicates {
-                operations::duplicates(&mut engine, &mut checked).await?;
-                for result in checked {
-                    if !result.valid {
-                        exit = 1;
-                    }
+                let reported: Vec<_> = checked.iter().map(|(_, item)| item.errors.len()).collect();
+                let (records, mut results): (Vec<_>, Vec<_>) = checked.into_iter().unzip();
+                operations::duplicates(&mut engine, &mut results).await?;
+                for ((record, result), reported) in records.into_iter().zip(results).zip(reported) {
+                    report(record, &result, reported);
+                    exit = exit.max(outcome(&result));
                     emit(&result).await?;
                 }
             }

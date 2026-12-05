@@ -164,9 +164,9 @@ c,ok
 | `csv` | `monika.csv.v1` |
 | `tsv` | `monika.tsv.v1` |
 
-構造化データの identity は `{"observation":"ID","paths":[["items","0"]]}` です。各 path は復号済みの token 配列です。根は `[]`、根だけを選ぶと `paths:[[]]`、空の選択は `paths:[]` です。複数 path は辞書順に正規化します。祖先の部分木は子孫の部分木を含みます。`/a` と `/ab` のように文字列の接頭辞だけが一致するキーは包含になりません。JSONL の複数行選択は複数の部分木として比較し、選択したレコード内への pointer を含みます。
+構造化データの identity は `{"observation":"ID","paths":[["items","0"]]}` です。各 path は復号済みの token 配列です。根は `[]`、根だけを選ぶと `paths:[[]]`、空の選択は `paths:[]` です。空の選択の Region には `empty:true` が付きます。複数 path は辞書順に正規化します。祖先の部分木は子孫の部分木を含みます。`/a` と `/ab` のように文字列の接頭辞だけが一致するキーは包含になりません。JSONL の複数行選択は複数の部分木として比較し、選択したレコード内への pointer を含みます。
 
-表の identity は `{"observation":"ID","headers":true,"cells":[[0,0],[2,0]]}` です。`cells` はデータ行番号と列番号の組を昇順で重複なく並べた集合です。同じセルを選ぶ query は、列名・列番号・filter などの指定方法によらず同じ Region になります。空のセル集合は `cells:[]` にそろいます。
+表の identity は `{"observation":"ID","headers":true,"cells":[[0,0],[2,0]]}` です。`cells` はデータ行番号と列番号の組を昇順で重複なく並べた集合です。同じセルを選ぶ query は、列名・列番号・filter などの指定方法によらず同じ Region になります。空のセル集合は `cells:[]` にそろい、Region に `empty:true` が付きます。
 
 比較には同じ domain と Observation を使います。表では `headers` も同じ解釈である必要があります。同じ集合は `equal`、左が右を真に含むと `contains`、左が右に真に含まれると `within`、それ以外は `incomparable` です。部分的な重なりも、どちらも他方を含まない場合は `incomparable` です。空の選択は同じ Observation・解釈の全選択に含まれ、空同士は `equal` です。異なる Observation または表の headers mode は `incomparable`、異なる domain はエラーです。
 

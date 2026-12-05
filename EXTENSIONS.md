@@ -107,7 +107,7 @@ RegionSelector は `{"extension":"name","resource":"rows.json","query":任意の
 {"domain":"test.sets.v1","identity":[["Observation-ID",1]],"content":{"count":1}}
 ```
 
-`domain`・`identity`・`content` は必須です。`identity` と `content` は任意の JSON です。Core が、その解決で渡した Observation の ID 配列を `observations` に付けます。拡張からこの配列を返すことはできません。
+`domain`・`identity`・`content` は必須です。`identity` と `content` は任意の JSON です。selector が何も選択しなかった Region には `"empty":true` を加えます。省略した Region は空でないものとして扱います。Core は空の Region を `read`・`compare`・`capture` の正常な結果として返し、`check` では Capture のない空の端点を検査不合格にします。Core が、その解決で渡した Observation の ID 配列を `observations` に付けます。拡張からこの配列を返すことはできません。
 
 Core は同じ selector も毎回解決を要求します。拡張はキャッシュを使えますが、Observation と LS・設定などの外部状態を含めて再利用を判断します。各操作中は関連する Resource・設定を変更しない前提です。観測要求の集合が変わっても、同じ入力の意味に対して同じ Region を返してください。
 
@@ -128,7 +128,7 @@ Capture はこの解決結果そのものを固定します。後から解き直
  target: {selector: RegionSelector, region: Region}, options: JSON}
 ```
 
-`link` は展開・正規化済みで、注釈は `link.annotation`、端点の任意の Capture ID は `link.source.capture` / `link.target.capture` にあります。両端の解決に失敗すると `check` は呼ばれず、CLI は終了コード 2 になります。追加の解決計画を要求する操作はありません。
+`link` は展開・正規化済みで、注釈は `link.annotation`、端点の任意の Capture ID は `link.source.capture` / `link.target.capture` にあります。どちらかの端点を解決できない Link では `check` は呼ばれません。CLI はその失敗を Link の結果に記録し、残りの Link を検査してから終了コード 2 になります。追加の解決計画を要求する操作はありません。
 
 結果は次の判定の配列です。`status` は `pass`・`fail`・`not_applicable` です。取得・解釈の失敗は `error` にします。
 
@@ -136,7 +136,7 @@ Capture はこの解決結果そのものを固定します。後から解き直
 [{"code":"count","status":"fail","message":"Expected 2, observed 3"}]
 ```
 
-Core は Capture と現在の `content` の比較も行い、変化または拡張の `fail` を終了コード 1 にします。端点の selector と Capture の selector の不一致は終了コード 2 です。
+Core は Capture と現在の `content` の比較も行い、変化または拡張の `fail` を終了コード 1 にします。端点の selector と Capture の selector の不一致は終了コード 2 です。`check` の応答が `error` の場合も、その Link の結果に記録して終了コード 2 になります。
 
 ## 保存内容と費用
 

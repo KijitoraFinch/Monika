@@ -33,7 +33,15 @@ monika links | monika check
 
 通常の `read` は現在の Region、`read --captured` は保存した解決結果を返します。`links` と Capture の読み取りは観測しません。`compare` は現在の二つの Region の同一・包含を返します。
 
-`check` は両端の解決、Capture からの `content` の変化、設定した拡張の注釈検査を確認します。結果の `captures.source` / `captures.target` に `{id, changed}` が入り、変化は検査不合格です。selector と Capture の selector が一致しない場合はエラーになり、捕捉し直しが必要です。実装が仕様を満たすことは、テストやレビューも使って判断します。
+`check` は入力した Link ごとに一件の結果を返し、`valid` に合否を示します。両端の解決、空の Region、Capture からの `content` の変化、設定した拡張の注釈検査を確認します。結果の `captures.source` / `captures.target` に `{id, changed}` が入り、変化は検査不合格です。実装が仕様を満たすことは、テストやレビューも使って判断します。
+
+何も選択していない端点は、結果の `empty` に `source`・`target` の名前で入ります。見出しの打ち間違いや改名で、指定が何も指さなくなった状態です。Capture のない端点が空なら検査不合格です。空であることを確認して捕捉した端点は、Capture からの変化がなければ合格します。`read` と `compare` では、空の Region は `region.empty` が `true` の正常な結果です。
+
+解決できない端点、読めない Capture、selector と Capture の selector の不一致は、その Link の `errors` に `{stage, subject, message}` で記録され、該当する端点は `null` になります。`check` は残りの Link の検査を続け、最後に終了コード 2 を返します。selector が一致しない端点は、見直して捕捉し直します。見直しが必要な Link は次のように一覧できます。
+
+```sh
+monika links | monika check | jq -c 'select(.valid | not) | {id: .input.id, errors, empty, captures, duplicates}'
+```
 
 終了コードは成功 0、検査不合格 1、実行失敗 2 です。標準出力は JSON、診断は標準エラーです。変わった Link ごとに対応を見直し、成立する場合だけ対象端点を捕捉し直します。全 Link の確認基準を一括で現在に置き換えません。
 

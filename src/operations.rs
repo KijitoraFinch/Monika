@@ -1,6 +1,8 @@
 use crate::engine::Engine;
 use crate::links::Endpoint;
-use crate::model::{Capture, Link, LinkEnd, Observation, Region, RegionSelector, Relation, Target};
+use crate::model::{
+    Capture, Diagnostic, Link, LinkEnd, Observation, Region, RegionSelector, Relation, Target,
+};
 use crate::sidecar;
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -103,12 +105,18 @@ pub struct CaptureCheck {
     pub changed: bool,
 }
 
+/// One result per input Link. A Link-specific failure is recorded in `errors`
+/// so that the remaining Links are still checked.
 #[derive(Serialize)]
 pub struct Checked {
     pub input: Value,
     pub valid: bool,
-    pub source: Endpoint,
-    pub target: Endpoint,
+    /// `None` when the endpoint could not be resolved; `errors` says why.
+    pub source: Option<Endpoint>,
+    pub target: Option<Endpoint>,
+    pub errors: Vec<Diagnostic>,
+    /// Endpoints whose current Region selects nothing.
+    pub empty: Vec<&'static str>,
     pub findings: Vec<Findings>,
     pub duplicates: Vec<String>,
     pub captures: BTreeMap<String, CaptureCheck>,
@@ -117,81 +125,155 @@ pub struct Checked {
     pub link: Link,
 }
 
-pub async fn check(engine: &mut Engine<'_>, input: Value, pointer: &str) -> Result<Checked> {
-    let link = sidecar::canonical_link(&engine.session.workspace, at(&input, pointer)?).await?;
-    // Validate every baseline before interpreting either endpoint.
-    let mut baselines = BTreeMap::new();
-    for (name, endpoint) in [("source", &link.source), ("target", &link.target)] {
-        if let Some(id) = &endpoint.capture {
-            let capture = crate::storage::capture(&engine.session.workspace, id).await?;
-            let selector =
-                sidecar::canonical_selector(&engine.session.workspace, &endpoint.target).await?;
-            ensure!(
-                capture.selector == selector,
-                "Link {} {name} selector does not match Capture {id}; review and capture this endpoint again",
-                link.id
-            );
-            baselines.insert(name, (id.clone(), capture));
-        }
-    }
-    let (selector, region) = resolve_target(engine, &link.source.target)
-        .await
-        .with_context(|| format!("Link {} source", link.id))?;
-    let source = Endpoint { selector, region };
-    let (selector, region) = resolve_target(engine, &link.target.target)
-        .await
-        .with_context(|| format!("Link {} target", link.id))?;
-    let target = Endpoint { selector, region };
-    let observed = observations(engine, [&source.region, &target.region]);
-    let mut captures = BTreeMap::new();
-    for (name, endpoint) in [("source", &source), ("target", &target)] {
-        if let Some((id, capture)) = baselines.remove(name) {
-            captures.insert(
-                name.to_owned(),
-                CaptureCheck {
-                    id,
-                    changed: capture.region.content != endpoint.region.content,
-                },
-            );
-        }
-    }
-    let mut findings = Vec::new();
-    for checker in engine.session.workspace.config.checks.clone() {
-        let result = serde_json::from_value(
-            engine
-                .call(
-                    &checker.extension,
-                    "check",
-                    json!({"link":link,"source":source,"target":target,"options":checker.options}),
-                )
-                .await?,
-        )
-        .context("invalid check response")?;
-        findings.push(Findings {
-            extension: checker.extension,
-            findings: result,
+impl Checked {
+    fn fail(&mut self, stage: &str, subject: &str, error: &anyhow::Error) {
+        self.errors.push(Diagnostic {
+            stage: stage.into(),
+            subject: subject.into(),
+            message: format!("{error:#}"),
         });
+        self.valid = false;
     }
-    Ok(Checked {
-        valid: captures.values().all(|capture| !capture.changed)
-            && findings.iter().all(|group| {
-                group
-                    .findings
-                    .iter()
-                    .all(|finding| finding.status != CheckStatus::Fail)
-            }),
-        input,
-        source,
-        target,
-        findings,
-        duplicates: Vec::new(),
-        captures,
-        observations: observed,
-        link,
+}
+
+struct Baseline {
+    selector: RegionSelector,
+    capture: Option<(String, Capture)>,
+}
+
+/// Expand the endpoint and load its Capture without starting an extension.
+async fn baseline(
+    engine: &Engine<'_>,
+    end: &LinkEnd,
+) -> std::result::Result<Baseline, (&'static str, anyhow::Error)> {
+    let workspace = &engine.session.workspace;
+    let selector = sidecar::canonical_selector(workspace, &end.target)
+        .await
+        .map_err(|error| ("selector", error))?;
+    let Some(id) = &end.capture else {
+        return Ok(Baseline {
+            selector,
+            capture: None,
+        });
+    };
+    let capture = crate::storage::capture(workspace, id)
+        .await
+        .map_err(|error| ("capture", error))?;
+    if capture.selector != selector {
+        return Err((
+            "capture",
+            anyhow::anyhow!(
+                "selector does not match Capture {id}; review and capture this endpoint again"
+            ),
+        ));
+    }
+    Ok(Baseline {
+        selector,
+        capture: Some((id.clone(), capture)),
     })
 }
 
-/// Only compare supplied Links. Each endpoint has already been interpreted once.
+/// Fails only when the input is not a Link. Everything specific to the Link is
+/// reported in the result.
+pub async fn check(engine: &mut Engine<'_>, input: Value, pointer: &str) -> Result<Checked> {
+    let link: Link = at(&input, pointer)?;
+    link.validate()?;
+    let mut checked = Checked {
+        input,
+        valid: true,
+        source: None,
+        target: None,
+        errors: Vec::new(),
+        empty: Vec::new(),
+        findings: Vec::new(),
+        duplicates: Vec::new(),
+        captures: BTreeMap::new(),
+        observations: BTreeMap::new(),
+        link: link.clone(),
+    };
+    // Validate every baseline before interpreting either endpoint.
+    let mut baselines = Vec::new();
+    for (name, end) in [("source", &link.source), ("target", &link.target)] {
+        match baseline(engine, end).await {
+            Ok(baseline) => baselines.push((name, baseline)),
+            Err((stage, error)) => checked.fail(stage, name, &error),
+        }
+    }
+    let mut canonical = link;
+    for (name, Baseline { selector, capture }) in baselines {
+        let region = match engine.resolve(&selector).await {
+            Ok(region) => region,
+            Err(error) => {
+                checked.fail("resolve", name, &error);
+                continue;
+            }
+        };
+        let confirmed = match capture {
+            Some((id, capture)) => {
+                let changed = capture.region.content != region.content;
+                checked
+                    .captures
+                    .insert(name.to_owned(), CaptureCheck { id, changed });
+                !changed
+            }
+            None => !region.empty,
+        };
+        checked.valid &= confirmed;
+        if region.empty {
+            checked.empty.push(name);
+        }
+        let endpoint = Endpoint {
+            selector: selector.clone(),
+            region,
+        };
+        if name == "source" {
+            canonical.source.target = Target::RegionSelector(selector);
+            checked.source = Some(endpoint);
+        } else {
+            canonical.target.target = Target::RegionSelector(selector);
+            checked.target = Some(endpoint);
+        }
+    }
+    let (Some(source), Some(target)) = (&checked.source, &checked.target) else {
+        checked.observations = observations(
+            engine,
+            checked
+                .source
+                .iter()
+                .chain(&checked.target)
+                .map(|endpoint| &endpoint.region),
+        );
+        return Ok(checked);
+    };
+    checked.observations = observations(engine, [&source.region, &target.region]);
+    let request = json!({"link":canonical,"source":source,"target":target});
+    for checker in engine.session.workspace.config.checks.clone() {
+        let mut request = request.clone();
+        request["options"] = checker.options;
+        let result = match engine.call(&checker.extension, "check", request).await {
+            Ok(value) => {
+                serde_json::from_value::<Vec<CheckFinding>>(value).context("invalid check response")
+            }
+            Err(error) => Err(error),
+        };
+        match result {
+            Ok(findings) => {
+                checked.valid &= findings
+                    .iter()
+                    .all(|finding| finding.status != CheckStatus::Fail);
+                checked.findings.push(Findings {
+                    extension: checker.extension,
+                    findings,
+                });
+            }
+            Err(error) => checked.fail("check", &checker.extension, &error),
+        }
+    }
+    Ok(checked)
+}
+
+/// Only compare supplied Links whose endpoints both resolved. Each endpoint has
+/// already been interpreted once.
 /// O(n²) comparator calls in the worst case; annotation groups skip irrelevant pairs.
 pub async fn duplicates(engine: &mut Engine<'_>, checked: &mut [Checked]) -> Result<()> {
     let mut ids = BTreeSet::new();
@@ -202,29 +284,49 @@ pub async fn duplicates(engine: &mut Engine<'_>, checked: &mut [Checked]) -> Res
             "duplicate input Link ID: {}",
             item.link.id
         );
-        groups
-            .entry(serde_json::to_string(&item.link.annotation)?)
-            .or_default()
-            .push(i);
+        if item.source.is_some() && item.target.is_some() {
+            groups
+                .entry(serde_json::to_string(&item.link.annotation)?)
+                .or_default()
+                .push(i);
+        }
     }
     drop(ids);
     for group in groups.values() {
         for (position, &i) in group.iter().enumerate() {
             for &j in &group[position + 1..] {
-                if engine
-                    .compare(&checked[i].source.region, &checked[j].source.region)
-                    .await?
-                    == Relation::Equal
-                    && engine
-                        .compare(&checked[i].target.region, &checked[j].target.region)
-                        .await?
-                        == Relation::Equal
-                {
-                    let id = checked[i].link.id.clone();
-                    checked[i].duplicates.push(checked[j].link.id.clone());
-                    checked[j].duplicates.push(id);
-                    checked[i].valid = false;
-                    checked[j].valid = false;
+                let same: Result<bool> = async {
+                    let (first, second) = (&checked[i], &checked[j]);
+                    for (left, right) in [
+                        (&first.source, &second.source),
+                        (&first.target, &second.target),
+                    ] {
+                        let (Some(left), Some(right)) = (left, right) else {
+                            unreachable!("grouped Links have both endpoints")
+                        };
+                        // Regions of different domains are never the same Region.
+                        if left.region.domain != right.region.domain
+                            || engine.compare(&left.region, &right.region).await? != Relation::Equal
+                        {
+                            return Ok(false);
+                        }
+                    }
+                    Ok(true)
+                }
+                .await;
+                let (first, second) = (checked[i].link.id.clone(), checked[j].link.id.clone());
+                match same {
+                    Ok(true) => {
+                        checked[i].duplicates.push(second);
+                        checked[j].duplicates.push(first);
+                        checked[i].valid = false;
+                        checked[j].valid = false;
+                    }
+                    Ok(false) => {}
+                    Err(error) => {
+                        checked[i].fail("duplicates", &second, &error);
+                        checked[j].fail("duplicates", &first, &error);
+                    }
                 }
             }
         }

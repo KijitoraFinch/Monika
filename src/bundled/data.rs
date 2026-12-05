@@ -103,6 +103,7 @@ pub fn resolve(
     paths.sort();
     Ok(json!({
         "domain": domain,
+        "empty": paths.is_empty(),
         "identity": TreeIdentity { observation: observation.id.clone(), paths },
         "content": {"values": values},
     }))
@@ -929,6 +930,7 @@ fn resolve_table(
     };
     Ok(json!({
         "domain":domain,
+        "empty":cells.is_empty(),
         "identity":TableIdentity {observation:observation.id.clone(), headers, cells},
         "content":content,
     }))
@@ -1200,6 +1202,7 @@ mod tests {
         let leaf = select("jsonl", source, json!({"pointer":"/0/a"})).unwrap();
         assert_eq!(compare("jsonl", &line, &leaf).unwrap(), Relation::Contains);
         let empty = select("jsonl", source, json!({"lines":[]})).unwrap();
+        assert!(empty.empty);
         assert_eq!(empty.content, json!({"values":[]}));
         assert_eq!(compare("jsonl", &empty, &line).unwrap(), Relation::Within);
         assert_eq!(value("jsonl", "", Value::Null), json!({"values":[[]]}));
@@ -1463,7 +1466,10 @@ mod tests {
                 value(name, source, Value::Null),
                 json!({"columns":[],"rows":[]})
             );
+            assert!(select(name, source, Value::Null).unwrap().empty);
         }
+        assert!(!select("csv", "x,y\n,\n", Value::Null).unwrap().empty);
+        assert!(!select("json", "null", Value::Null).unwrap().empty);
     }
 
     #[test]

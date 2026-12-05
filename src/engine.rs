@@ -240,6 +240,8 @@ impl<'host> Engine<'host> {
             domain: String,
             identity: Value,
             content: Value,
+            #[serde(default)]
+            empty: bool,
         }
         let result: Resolved = serde_json::from_value(result).context("invalid region result")?;
         ensure!(
@@ -252,6 +254,7 @@ impl<'host> Engine<'host> {
             identity: result.identity,
             content: result.content,
             observations: scope.finish()?,
+            empty: result.empty,
         })
     }
 

@@ -205,6 +205,9 @@ pub struct Region {
     pub identity: Value,
     pub observations: Vec<String>,
     pub content: Value,
+    /// Declared by the resolving extension when the selector selects nothing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub empty: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]

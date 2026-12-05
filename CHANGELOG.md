@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `check` は、解決できない端点や読めない Capture のある Link で止まらず、入力したすべての Link の結果を返します。失敗は各結果の `errors` に入り、終了コードは 2 です。
+- 何も選択していない Region に `empty` を付けます。`check` は、Capture のない端点が空の Link を検査不合格にし、該当する端点を結果の `empty` に示します。
+- `check --duplicates` は、domain の異なる Region を別の Region として扱います。
+
 ## 0.1.0
 
 Monika の初回リリースです。LLM エージェントがセッションをまたいで使う知識・設計意図・根拠を、コードやデータの具体的な部分と Link で結び付けて管理できます。

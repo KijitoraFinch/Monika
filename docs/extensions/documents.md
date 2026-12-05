@@ -75,7 +75,7 @@ CommonMark parser が認識する見出しとコードフェンスを扱いま�
 
 文字列の要素は `{"title":"名前"}` と同じです。同名候補が複数ある段階では番号が必要です。path の要素では `occurrence:"all"` を使えません。path 全体に `occurrence` を追加することもできません。
 
-見出しが見つからなければ正常な空の Region です。出現番号を指定した段階でその番号の候補が存在しない場合はエラーです。先行する path 要素が見つからない場合は空の Region になりますが、後続要素の型や未知フィールドも検査します。空の path はエラーです。
+見出しが見つからなければ正常な空の Region です。Link の端点では、`monika check` が Capture のない空の端点を検査不合格にします。出現番号を指定した段階でその番号の候補が存在しない場合はエラーです。先行する path 要素が見つからない場合は空の Region になりますが、後続要素の型や未知フィールドも検査します。空の path はエラーです。
 
 ### コードフェンスと範囲
 
@@ -95,7 +95,7 @@ backtick と tilde の fenced code block を選択できます。`language` は 
 }
 ```
 
-`ranges` は UTF-8 bytes の半開区間です。開始位置は含み、終了位置は含みません。文書順に並べ、重複・重なり・隣接を統合します。空の選択は `ranges:[]` と `content:{"text":""}` です。`content.text` は統合した範囲の元の文字列を、区切りを挿入せず連結します。改行、空白、Markdown の構文も選択範囲内のまま残ります。
+`ranges` は UTF-8 bytes の半開区間です。開始位置は含み、終了位置は含みません。文書順に並べ、重複・重なり・隣接を統合します。空の選択は `ranges:[]` と `content:{"text":""}` で、Region に `empty:true` が付きます。`content.text` は統合した範囲の元の文字列を、区切りを挿入せず連結します。改行、空白、Markdown の構文も選択範囲内のまま残ります。
 
 同じ Observation では範囲の集合が同じなら `equal`、左が右を真に含めば `contains`、逆なら `within` です。一部分だけが重なる場合と、離れている場合はどちらも `incomparable` です。空の Region は同じ Observation のすべての Region に含まれます。異なる Observation 間は `incomparable` です。
 
@@ -130,7 +130,7 @@ domain は `monika.html.v1` です。選択した要素は、その要素自身�
 }
 ```
 
-`roots` の各配列は Document node からたどる子 node の番号の path です。番号は 0 から始まり、text、comment、DOCTYPE なども数えます。配列は DOM 順序に並び、同じ node と祖先・子孫の組を重複して保持しません。空の path `[]` は Document node 自身なので、全文の `roots` は `[[]]` です。空の選択は `roots:[]` です。
+`roots` の各配列は Document node からたどる子 node の番号の path です。番号は 0 から始まり、text、comment、DOCTYPE なども数えます。配列は DOM 順序に並び、同じ node と祖先・子孫の組を重複して保持しません。空の path `[]` は Document node 自身なので、全文の `roots` は `[[]]` です。空の選択は `roots:[]` で、Region に `empty:true` が付きます。
 
 同じ Observation では、subtree の和集合が同じなら `equal`、左が右の全 subtree を真に含めば `contains`、逆なら `within` です。親と子で root の path が異なっていても包含を判定できます。互いに一部だけを共有する集合は `incomparable`、空の Region はすべての Region に含まれます。異なる Observation は `incomparable`、異なる domain の比較はエラーです。
 

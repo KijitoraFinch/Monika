@@ -72,6 +72,68 @@ fn init_registers_bundled_extensions_and_enable_is_atomic() -> Result<()> {
 }
 
 #[test]
+fn check_fails_selections_of_nothing_and_never_equates_regions_of_different_domains() -> Result<()>
+{
+    let directory = tempfile::tempdir()?;
+    let root = directory.path();
+    init(root)?;
+    std::fs::write(root.join("design.md"), "# Design\n\n## Storage\n\nbody\n")?;
+    std::fs::write(root.join("data.json"), r#"{"limit":3}"#)?;
+    let section = |path: Value| json!({"extension":"markdown","resource":"design.md","query":{"section":path}});
+    let value = json!({"extension":"json","resource":"data.json","query":{"pointer":"/limit"}});
+
+    // A mistyped heading is an ordinary empty Region for read, and a failed check.
+    let typo = json!({"id":"typo","source":section(json!(["Design","Storge"])),"target":value});
+    let read = run(root, &["read", "--at", "/source"], &typo, 0)?;
+    assert_eq!(read[0]["region"]["empty"], true);
+    let checked = run(root, &["check"], &typo, 1)?;
+    assert_eq!(checked[0]["valid"], false);
+    assert_eq!(checked[0]["empty"], json!(["source"]));
+    assert_eq!(checked[0]["errors"], json!([]));
+
+    // Renaming a captured heading shows as a change that now selects nothing.
+    let link = json!({"id":"good","source":section(json!(["Design","Storage"])),"target":value});
+    std::fs::write(
+        root.join("monika.links.json"),
+        serde_json::to_vec(&json!({"version":1,"links":[link]}))?,
+    )?;
+    run(
+        root,
+        &["capture", "--link", "good", "--endpoint", "source"],
+        &Value::Null,
+        0,
+    )?;
+    let good = run(root, &["links"], &Value::Null, 0)?.remove(0);
+    assert_eq!(run(root, &["check"], &good, 0)?[0]["empty"], json!([]));
+
+    // Same annotation, but the endpoints belong to different comparison domains.
+    let twin = json!({"id":"twin","source":section(json!("Storage")),"target":value});
+    let reversed = json!({"id":"reversed","source":value,"target":section(json!("Storage"))});
+    let input = root.join("links.jsonl");
+    std::fs::write(&input, format!("{good}\n{twin}\n{reversed}\n"))?;
+    let checked = run(
+        root,
+        &["check", "--duplicates", input.to_str().unwrap()],
+        &Value::Null,
+        1,
+    )?;
+    assert_eq!(checked[0]["duplicates"], json!(["twin"]));
+    assert_eq!(checked[1]["duplicates"], json!(["good"]));
+    assert_eq!(checked[2]["duplicates"], json!([]));
+    assert_eq!(checked[2]["valid"], true);
+    assert_eq!(checked[2]["errors"], json!([]));
+
+    std::fs::write(
+        root.join("design.md"),
+        "# Design\n\n## Persistence\n\nbody\n",
+    )?;
+    let renamed = run(root, &["check"], &good, 1)?;
+    assert_eq!(renamed[0]["captures"]["source"]["changed"], true);
+    assert_eq!(renamed[0]["empty"], json!(["source"]));
+    Ok(())
+}
+
+#[test]
 fn bundled_selectors_capture_refresh_and_compare_across_interpretations() -> Result<()> {
     let directory = tempfile::tempdir()?;
     let root = directory.path();

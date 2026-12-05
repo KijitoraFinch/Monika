@@ -184,6 +184,7 @@ pub fn span_region(
         .collect();
     Ok(json!({
         "domain": "monika.bytes.v1",
+        "empty": merged.is_empty(),
         "identity": SpanIdentity { observation: observation.id.clone(), ranges: merged },
         "content": {"text": selected}
     }))

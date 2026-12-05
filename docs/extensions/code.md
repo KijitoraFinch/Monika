@@ -116,7 +116,7 @@ domain は text・markdown と共通の `monika.bytes.v1` です。
 }
 ```
 
-区間は UTF-8 の byte offset による半開区間です。複数区間の `content.text` は区切りを追加せず、選択した原文を順につなぎます。空 Region の `ranges` は `[]`、`text` は空文字列です。Core が使った Observation の ID を `observations` に付けます。
+区間は UTF-8 の byte offset による半開区間です。複数区間の `content.text` は区切りを追加せず、選択した原文を順につなぎます。空 Region の `ranges` は `[]`、`text` は空文字列で、Region に `empty:true` が付きます。Core が使った Observation の ID を `observations` に付けます。
 
 同じ Observation 上の byte 集合で `equal`・`contains`・`within`・`incomparable` を判定します。一部だけ重なる集合は `incomparable` です。異なる Observation は `incomparable` となります。code で選択した関数と text で選択した同じ区間は `equal` になります。
 
